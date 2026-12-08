@@ -40,23 +40,29 @@
         else fn();
     }
 
+    // Fit the stage into the viewport, keeping its proportions.
+    var MARGIN = 12;
+    function fitStage(container) {
+        var w = container.offsetWidth;
+        var h = container.offsetHeight;
+        if (!w || !h) return;
+        var root = document.documentElement;
+        var vw = root.clientWidth || window.innerWidth;
+        var vh = root.clientHeight || window.innerHeight;
+        var s = Math.min((vw - 2 * MARGIN) / w, (vh - 2 * MARGIN) / h);
+        if (!(s > 0)) s = 1;
+        container.style.setProperty("--owa-scale", s.toFixed(4));
+    }
+
+    // #container is parsed before this script runs, so fit once right away and
+    // the stage never paints at full size first.
+    var early = document.getElementById("container");
+    if (early) fitStage(early);
+
     onReady(function () {
         var container = document.getElementById("container");
         if (!container) return;
-
-        // Fit the stage into the viewport, keeping its proportions.
-        var MARGIN = 12;
-        function fit() {
-            var w = container.offsetWidth;
-            var h = container.offsetHeight;
-            if (!w || !h) return;
-            var root = document.documentElement;
-            var vw = root.clientWidth || window.innerWidth;
-            var vh = root.clientHeight || window.innerHeight;
-            var s = Math.min((vw - 2 * MARGIN) / w, (vh - 2 * MARGIN) / h);
-            if (!(s > 0)) s = 1;
-            container.style.setProperty("--owa-scale", s.toFixed(4));
-        }
+        function fit() { fitStage(container); }
         fit();
         window.addEventListener("resize", fit);
         if (window.ResizeObserver) new ResizeObserver(fit).observe(container);
@@ -111,6 +117,8 @@
         ["click", "keyup", "change", "drop", "dragend", "touchend", "mouseup"].forEach(function (type) {
             document.addEventListener(type, schedule, true);
         });
-        schedule();
+        // main.js has rendered by now: record the starting state at once, so a
+        // very early first move is still seen as unsolved-then-solved.
+        check();
     });
 })();

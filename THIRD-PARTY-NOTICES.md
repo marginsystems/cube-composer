@@ -10,6 +10,12 @@ cube composer is © David Peter and released under the MIT License (see
   `fonts/OFL.txt`. Files taken from the `@fontsource/roboto-condensed` 5.3.1
   npm package.
 
+## CSS
+
+- The `flash` keyframes in `css/main.less` follow **Animate.css** 3.x
+  (Daniel Eden), which was MIT-licensed when they were added in 2015,
+  <https://github.com/animate-css/animate.css>.
+
 ## JavaScript bundled into `main.js`
 
 - **Sortable** 1.14.0, SortableJS contributors, MIT License,
