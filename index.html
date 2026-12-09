@@ -12,33 +12,135 @@
     </head>
     <body>
         <div id="container">
-            <div id="logo"><img src="img/cube-composer.svg" width="200" height="35" alt="cube composer"></div>
-            <div id="panel">
-                <b>Choose level:</b><br>
-                <select id="levels"></select>
-                <b>Goal:</b>
-                <div id="goal"></div>
-                <p id="help"></p>
-            </div>
-            <div id="message">
-                <span id="solved" class="animated">Solved ✓</span>
-                <div class="buttons"><a id="nextlevel" class="button"><u>N</u>ext level</a></div>
-            </div>
-            <canvas id="canvas" width="1600" height="860"></canvas>
-            <div id="controls">
-                <div class="controlBox left">
-                    <ul id="available" class="sortable"></ul>
+            <header id="topbar">
+                <div id="logo">
+                    <img src="img/cube-composer.svg" width="166" height="29" alt="cube composer">
                 </div>
-                <div class="controlBox right">
-                    <ul id="program" class="sortable"></ul>
-                    <div class="buttons">
-                        <a class="button" id="reset"><u>R</u>eset</a>
+
+                <div id="level-nav">
+                    <button type="button" id="btn-prev-level" class="icon-btn" title="Previous level (P or ←)" aria-label="Previous level">
+                        <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+                            <path d="M9 2.5L4.5 7 9 11.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                        </svg>
+                    </button>
+                    <div id="level-picker">
+                        <button type="button" id="level-trigger" aria-haspopup="listbox" aria-expanded="false">
+                            <span id="level-trigger-status" class="level-status" aria-hidden="true"></span>
+                            <span id="level-trigger-id" class="level-id">0.1</span>
+                            <span id="level-trigger-name" class="level-name">Transformation</span>
+                            <span id="level-trigger-diff" class="diff-badge diff-easy">Easy</span>
+                            <svg class="chevron" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+                                <path d="M2.5 4.25L6 7.75l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                            </svg>
+                        </button>
+                        <div id="level-menu" role="listbox" aria-label="Choose level" hidden></div>
                     </div>
+                    <button type="button" id="btn-next-level" class="icon-btn" title="Next level (N or →)" aria-label="Next level">
+                        <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+                            <path d="M5 2.5L9.5 7 5 11.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                        </svg>
+                    </button>
+                    <select id="levels" aria-hidden="true" tabindex="-1"></select>
                 </div>
+
+                <div id="hud">
+                    <div class="hud-pill" id="hud-progress" title="Levels solved">
+                        <span class="hud-label">SOLVED</span>
+                        <span class="hud-value" id="hud-solved-val">0 / 25</span>
+                    </div>
+                    <div class="hud-pill hud-score" id="hud-score" title="Score (Easy 100 · Medium 200 · Hard 300)">
+                        <span class="hud-label">SCORE</span>
+                        <span class="hud-value" id="hud-score-val">0</span>
+                    </div>
+                    <button type="button" id="btn-mute" class="icon-btn sound-btn" title="Toggle sound (M)" aria-label="Toggle sound" aria-pressed="false">
+                        <svg class="icon-sound-on" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+                            <path d="M2.5 6h2.6l3.4-2.8v9.6L5.1 10H2.5a.8.8 0 0 1-.8-.8V6.8a.8.8 0 0 1 .8-.8z" fill="currentColor"/>
+                            <path d="M11 5.4a3.6 3.6 0 0 1 0 5.2M12.9 3.6a6 6 0 0 1 0 8.8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+                        </svg>
+                        <svg class="icon-sound-off" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+                            <path d="M2.5 6h2.6l3.4-2.8v9.6L5.1 10H2.5a.8.8 0 0 1-.8-.8V6.8a.8.8 0 0 1 .8-.8z" fill="currentColor"/>
+                            <path d="M10.8 5.5l3.7 5M14.5 5.5l-3.7 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+                        </svg>
+                    </button>
+                </div>
+            </header>
+
+            <div id="workspace">
+                <div id="main-col">
+                    <section id="stage-card" class="card">
+                        <div class="card-head">
+                            <div class="card-title-group">
+                                <span class="eyebrow">TRANSFORMATION PIPELINE</span>
+                                <span id="stage-status" class="status-chip">Initial shape</span>
+                            </div>
+                            <span id="stage-hint" class="subtle-note">Initial → each composed step</span>
+                        </div>
+                        <div id="stage-viewport">
+                            <canvas id="canvas" width="1292" height="428"></canvas>
+                            <div id="message">
+                                <span id="solved" class="animated">Solved ✓</span>
+                                <span id="solved-points" class="solved-pts"></span>
+                                <div class="buttons">
+                                    <a id="nextlevel" class="button primary-btn"><u>N</u>ext level →</a>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <section id="controls">
+                        <div class="controlBox left card">
+                            <div class="card-head">
+                                <div class="card-title-group">
+                                    <span class="eyebrow">AVAILABLE FUNCTIONS</span>
+                                    <span id="avail-count" class="count-chip">0</span>
+                                </div>
+                                <span class="subtle-note">Click or drag →</span>
+                            </div>
+                            <ul id="available" class="sortable"></ul>
+                        </div>
+                        <div class="controlBox right card">
+                            <div class="card-head">
+                                <div class="card-title-group">
+                                    <span class="eyebrow">YOUR PROGRAM</span>
+                                    <span id="prog-count" class="count-chip">0</span>
+                                </div>
+                                <div class="buttons">
+                                    <a class="button reset-btn" id="reset" title="Clear program (R)"><u>R</u>eset</a>
+                                </div>
+                            </div>
+                            <ul id="program" class="sortable"></ul>
+                        </div>
+                    </section>
+                </div>
+
+                <aside id="panel" class="card">
+                    <div class="card-head">
+                        <div class="card-title-group">
+                            <span class="eyebrow">GOAL PATTERN</span>
+                        </div>
+                        <span id="goal-badge" class="goal-chip">Target</span>
+                    </div>
+                    <div id="goal">
+                        <canvas id="goal-canvas" width="596" height="352"></canvas>
+                    </div>
+                    <div id="guide-section">
+                        <div class="guide-head">
+                            <span class="eyebrow">LEVEL GUIDE</span>
+                        </div>
+                        <p id="help"></p>
+                    </div>
+                    <div id="shortcuts-bar">
+                        <span><kbd>Click</kbd> Add / Remove</span>
+                        <span><kbd>Drag</kbd> Order</span>
+                        <span><kbd>R</kbd> Reset</span>
+                        <span><kbd>←</kbd><kbd>→</kbd> Level</span>
+                        <span><kbd>M</kbd> Sound</span>
+                    </div>
+                </aside>
             </div>
+
             <p class="footer">
-                A game by David Peter (github.com/sharkdp/cube-composer), MIT License.<br>
-                Open Web Arcade edition by marginsystems (github.com/marginsystems/cube-composer).
+                A game by David Peter (github.com/sharkdp/cube-composer), MIT License · Open Web Arcade edition by marginsystems.
             </p>
         </div>
 

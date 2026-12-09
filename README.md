@@ -19,15 +19,27 @@ What changed:
   [`fonts/`](fonts/) (SIL OFL 1.1, see [`fonts/OFL.txt`](fonts/OFL.txt))
   instead of Google Fonts. The Google Analytics snippet and the GitHub stars
   iframe are gone, and `ga()` is stubbed so level changes keep working.
-- **Full-viewport stage.** The 800px layout is scaled to fit any window or
-  iframe, with fixed-height function lists so the scale never jumps between
-  levels. Arrow keys and space no longer scroll the embedding page, and links
-  in level text stay inert instead of navigating the game frame away. The
-  keyboard controls are unchanged: R resets, N / right arrow and P / left arrow
-  change level.
-- **Scores.** Each newly solved level reports the number of levels solved to
-  `window.OWA.score` (unit `pts`). A level only counts when it is seen unsolved
-  and then solved, so saved solutions are never reported again on load.
+- **Full-viewport studio stage & centered rendering.** A 960px widescreen
+  drafting-studio layout scales smoothly to fit any window or iframe with
+  fixed-height function panels so the scale never jumps between levels.
+  `owa/owa.js` records the isometric pipeline and goal passes as vector
+  polygons to center and auto-fit both the pipeline steps and the target cube
+  regardless of step count. Arrow keys and space no longer scroll the embedding
+  page, and links in level text stay inert instead of navigating away.
+- **Custom level picker & controls.** Replaces the native `<select>` with a
+  2-column chapter menu grouped across Chapters 0–5 with difficulty badges and
+  solved checkmarks, flanked by previous/next buttons. Keyboard shortcuts:
+  `R` resets, `N` / `→` and `P` / `←` change level, and `M` toggles sound.
+- **Subtle procedural Web Audio SFX.** Tactile clicks and ticks for adding,
+  removing, reordering, switching levels, and resetting, a soft miss cue when
+  the output empties or all functions are used without solving, and a calm
+  harmonic chime when solved (synthesized via Web Audio API with zero external
+  audio assets).
+- **Scores & progress HUD.** Displays solved count (`X / 25`) and score
+  (`Easy 100 · Medium 200 · Hard 300`, up to `4,800 pts`), reporting newly
+  earned totals to `window.OWA.score` (unit `pts`). A level only counts when it
+  is seen unsolved and then solved, so saved solutions are never reported again
+  on load.
 - **Build.** `scripts/build-owa.sh` writes a static `dist/` (with
   `index.html` at its root). It compiles `css/main.less` with lessc and uses
   [`prebuilt/main.js`](prebuilt/README.md), the author's own build of this
