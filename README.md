@@ -24,8 +24,11 @@ What changed:
   fixed-height function panels so the scale never jumps between levels.
   `owa/owa.js` records the isometric pipeline and goal passes as vector
   polygons to center and auto-fit both the pipeline steps and the target cube
-  regardless of step count. Arrow keys and space no longer scroll the embedding
-  page, and links in level text stay inert instead of navigating away.
+  regardless of step count, and upgrades the Goal Pattern preview to an
+  interactive 3D turntable (drag to orbit, double-click or click `Reset view`
+  to return to the default isometric angle). Arrow keys and space no longer
+  scroll the embedding page, and links in level text stay inert instead of
+  navigating away.
 - **Custom level picker & controls.** Replaces the native `<select>` with a
   2-column chapter menu grouped across Chapters 0–5 with difficulty badges and
   solved checkmarks, flanked by previous/next buttons. Keyboard shortcuts:

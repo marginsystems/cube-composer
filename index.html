@@ -122,6 +122,19 @@
                     </div>
                     <div id="goal">
                         <canvas id="goal-canvas" width="596" height="352"></canvas>
+                        <div id="goal-orbit-hint" aria-hidden="true">
+                            <svg width="12" height="12" viewBox="0 0 16 16">
+                                <path d="M2.5 8a5.5 5.5 0 0 1 9.6-3.7M13.5 8a5.5 5.5 0 0 1-9.6 3.7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+                                <path d="M10.8 4.4h1.9V2.5M5.2 11.6H3.3v1.9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                            </svg>
+                            <span>Drag to rotate</span>
+                        </div>
+                        <button type="button" id="goal-reset-view" title="Reset 3D view (or double-click)" aria-label="Reset 3D view" hidden>
+                            <svg width="11" height="11" viewBox="0 0 16 16" aria-hidden="true">
+                                <path d="M3 8a5 5 0 1 1 1.5 3.6M3 4.5V8h3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                            </svg>
+                            <span>Reset view</span>
+                        </button>
                     </div>
                     <div id="guide-section">
                         <div class="guide-head">

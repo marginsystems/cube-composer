@@ -178,6 +178,12 @@
             playClickTransient(ctx, 3000, 0.025);
             playTone(ctx, { type: "sine", f0: 840, f1: 620, dur: 0.022, gain: 0.055 });
         },
+        grab: function () {
+            var ctx = getAudioCtx();
+            if (!ctx) return;
+            playClickTransient(ctx, 2200, 0.018);
+            playTone(ctx, { type: "sine", f0: 520, f1: 640, dur: 0.02, gain: 0.032 });
+        },
         reset: function () {
             var ctx = getAudioCtx();
             if (!ctx) return;
@@ -308,14 +314,471 @@
     }
 
     function drawGoal() {
+        if (goal3D && goal3D.hasModel()) {
+            goal3D.render();
+            return;
+        }
         if (!goalRealCtx || !goalCanvasRef) return;
         replayPolys(goalRealCtx, goalCanvasRef.width, goalCanvasRef.height, lastGoalPolys, {
             padX: 46,
-            padTop: 26,
-            padBottom: 26,
-            maxScale: 1.55
+            padTop: 22,
+            padBottom: 34,
+            maxScale: 1.5
         });
     }
+
+    // -------------------------------------------------------------------------
+    // Interactive 3D Goal Pattern Orbit Renderer
+    // -------------------------------------------------------------------------
+    // Reads the live PureScript target structure from window.PS["Levels"] and
+    // renders it with Cube Composer's exact isometric projection and Ocean Five
+    // shading, allowing drag-to-rotate 3D inspection with subtle inertia and
+    // double-click / button reset back to the default isometric view.
+    var CUBE_HSL = {
+        Cyan:   { h: 185.45, s: 100.0, l: 34.51 },
+        Brown:  { h: 18.26,  s: 27.71, l: 32.55 },
+        Red:    { h: 355.29, s: 60.00, l: 50.00 },
+        Orange: { h: 13.76,  s: 80.95, l: 58.82 },
+        Yellow: { h: 46.15,  s: 81.25, l: 62.35 },
+        Gray:   { h: 0.0,    s: 0.0,   l: 40.00 }
+    };
+
+    var DEFAULT_YAW = Math.PI / 4;
+    var DEFAULT_PITCH = Math.PI / 2 - Math.asin(1 / Math.sqrt(3));
+    var MIN_PITCH = 0.22;
+    var MAX_PITCH = Math.PI * 0.56;
+
+    function rotate3D(x, y, z, cy, sy, cp, sp) {
+        var x1 = cy * x - sy * y;
+        var y1 = sy * x + cy * y;
+        return {
+            x: x1,
+            y: cp * y1 - sp * z,
+            z: sp * y1 + cp * z
+        };
+    }
+
+    // Camera-space key light matching upstream world light (-2, 1, 3) identically
+    // at (DEFAULT_YAW, DEFAULT_PITCH), while keeping rotated backs crisply lit.
+    var LIGHT_CAM = (function () {
+        var len = Math.sqrt(4 + 1 + 9);
+        var r = rotate3D(
+            -2 / len, 1 / len, 3 / len,
+            Math.cos(DEFAULT_YAW), Math.sin(DEFAULT_YAW),
+            Math.cos(DEFAULT_PITCH), Math.sin(DEFAULT_PITCH)
+        );
+        return r;
+    })();
+
+    var BOX_FACES = [
+        { n: [ 0,  0,  1], v: [[0,0,1],[1,0,1],[1,1,1],[0,1,1]] }, // +Z top
+        { n: [ 0,  0, -1], v: [[0,0,0],[0,1,0],[1,1,0],[1,0,0]] }, // -Z bottom
+        { n: [ 0,  1,  0], v: [[0,1,0],[1,1,0],[1,1,1],[0,1,1]] }, // +Y front-right
+        { n: [ 0, -1,  0], v: [[0,0,0],[0,0,1],[1,0,1],[1,0,0]] }, // -Y back-left
+        { n: [ 1,  0,  0], v: [[1,0,0],[1,1,0],[1,1,1],[1,0,1]] }, // +X front-left
+        { n: [-1,  0,  0], v: [[0,0,0],[0,0,1],[0,1,1],[0,1,0]] }  // -X back-right
+    ];
+
+    function psListToArray(list) {
+        var out = [];
+        var cur = list;
+        while (cur && cur.value0 !== undefined && cur.value1 !== undefined) {
+            out.push(cur.value0);
+            cur = cur.value1;
+        }
+        return out;
+    }
+
+    function shadeHSL(hsl, amount) {
+        var l = Math.max(6, Math.min(94, hsl.l + amount * 100));
+        return "hsl(" + hsl.h.toFixed(1) + ", " + hsl.s.toFixed(1) + "%, " + l.toFixed(2) + "%)";
+    }
+
+    function wrapAngleDelta(delta) {
+        var twoPi = Math.PI * 2;
+        var d = ((delta + Math.PI) % twoPi + twoPi) % twoPi - Math.PI;
+        return d;
+    }
+
+    var currentStageScale = 1;
+
+    var goal3D = (function () {
+        var currentLevelId = null;
+        var boxes = null;
+        var modelScale = 48;
+        var modelHx = 1.5;
+        var modelHy = 0.5;
+        var shadowBaseZ = -1;
+        var yaw = DEFAULT_YAW;
+        var pitch = DEFAULT_PITCH;
+        var velYaw = 0;
+        var velPitch = 0;
+        var dragging = false;
+        var animRaf = 0;
+        var resetAnim = null;
+
+        var goalBoxEl = null;
+        var hintEl = null;
+        var resetViewBtnEl = null;
+
+        function cancelAnim() {
+            if (animRaf) {
+                cancelAnimationFrame(animRaf);
+                animRaf = 0;
+            }
+            resetAnim = null;
+        }
+
+        function isRotatedFromDefault() {
+            var dy = Math.abs(wrapAngleDelta(yaw - DEFAULT_YAW));
+            var dp = Math.abs(pitch - DEFAULT_PITCH);
+            return dy > 0.04 || dp > 0.04;
+        }
+
+        function syncHintUI() {
+            var rotated = isRotatedFromDefault();
+            if (hintEl) hintEl.hidden = rotated;
+            if (resetViewBtnEl) resetViewBtnEl.hidden = !rotated;
+        }
+
+        function readTargetModel(levelId) {
+            if (!levelId || !window.PS || !window.PS.Levels || !window.PS.Levels.getLevel) return null;
+            var lv = null;
+            try { lv = window.PS.Levels.getLevel(levelId); } catch (err) { return null; }
+            if (!lv) return null;
+
+            var wall = psListToArray(lv.target);
+            var raw = [];
+            if (wall.length === 0) {
+                raw.push({ x0: -8.0, y0: 0.0, z0: 0.0, dx: 8.0, dy: 0.9, dz: 0.1, hsl: CUBE_HSL.Gray });
+            } else {
+                var showCube = window.PS.Types && window.PS.Types.showCube && window.PS.Types.showCube.show;
+                for (var col = 0; col < wall.length; col++) {
+                    var stack = psListToArray(wall[col]);
+                    var x0 = -(col + 1);
+                    for (var z = 0; z < stack.length; z++) {
+                        var c = stack[z];
+                        var name = showCube ? showCube(c) : (c && c.constructor ? c.constructor.name : "Red");
+                        raw.push({ x0: x0, y0: 0.0, z0: z, dx: 0.9, dy: 0.9, dz: 0.9, hsl: CUBE_HSL[name] || CUBE_HSL.Red });
+                    }
+                }
+            }
+
+            var minX = Infinity, minY = Infinity, minZ = Infinity;
+            var maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+            for (var i = 0; i < raw.length; i++) {
+                var b = raw[i];
+                if (b.x0 < minX) minX = b.x0;
+                if (b.y0 < minY) minY = b.y0;
+                if (b.z0 < minZ) minZ = b.z0;
+                if (b.x0 + b.dx > maxX) maxX = b.x0 + b.dx;
+                if (b.y0 + b.dy > maxY) maxY = b.y0 + b.dy;
+                if (b.z0 + b.dz > maxZ) maxZ = b.z0 + b.dz;
+            }
+            var cx = (minX + maxX) * 0.5;
+            var cy = (minY + maxY) * 0.5;
+            var cz = (minZ + maxZ) * 0.5;
+
+            var centered = [];
+            for (var j = 0; j < raw.length; j++) {
+                var r = raw[j];
+                centered.push({
+                    x0: r.x0 - cx,
+                    y0: r.y0 - cy,
+                    z0: r.z0 - cz,
+                    dx: r.dx,
+                    dy: r.dy,
+                    dz: r.dz,
+                    cx: r.x0 - cx + r.dx * 0.5,
+                    cy: r.y0 - cy + r.dy * 0.5,
+                    cz: r.z0 - cz + r.dz * 0.5,
+                    hsl: r.hsl
+                });
+            }
+
+            // Compute fixed per-level scale so resting angle is prominent AND 360-deg spin never clips
+            var hx = (maxX - minX) * 0.5;
+            var hy = (maxY - minY) * 0.5;
+            var hz = (maxZ - minZ) * 0.5;
+            modelHx = hx;
+            modelHy = hy;
+            shadowBaseZ = minZ - cz;
+
+            var w = goalCanvasRef ? goalCanvasRef.width : 596;
+            var h = goalCanvasRef ? goalCanvasRef.height : 352;
+            var corners = [
+                [-hx, -hy, -hz], [hx, -hy, -hz], [-hx, hy, -hz], [hx, hy, -hz],
+                [-hx, -hy,  hz], [hx, -hy,  hz], [-hx, hy,  hz], [hx, hy,  hz]
+            ];
+
+            function extentAt(ya, pi) {
+                var cY = Math.cos(ya), sY = Math.sin(ya);
+                var cP = Math.cos(pi), sP = Math.sin(pi);
+                var mx = 0, my = 0;
+                for (var k = 0; k < corners.length; k++) {
+                    var p = rotate3D(corners[k][0], corners[k][1], corners[k][2], cY, sY, cP, sP);
+                    if (Math.abs(p.x) > mx) mx = Math.abs(p.x);
+                    if (Math.abs(p.y) > my) my = Math.abs(p.y);
+                }
+                return { rx: Math.max(0.5, mx), ry: Math.max(0.5, my) };
+            }
+
+            var restExt = extentAt(DEFAULT_YAW, DEFAULT_PITCH);
+            var restScale = Math.min(58, (w - 88) / (2 * restExt.rx), (h - 58) / (2 * restExt.ry));
+
+            var maxRx = restExt.rx;
+            var maxRy = restExt.ry;
+            var sampleYaws = [0, Math.PI / 6, Math.PI / 4, Math.PI / 3, Math.PI / 2];
+            var samplePitches = [MIN_PITCH, DEFAULT_PITCH, Math.PI / 2];
+            for (var yi = 0; yi < sampleYaws.length; yi++) {
+                for (var pi2 = 0; pi2 < samplePitches.length; pi2++) {
+                    var ex = extentAt(sampleYaws[yi], samplePitches[pi2]);
+                    if (ex.rx > maxRx) maxRx = ex.rx;
+                    if (ex.ry > maxRy) maxRy = ex.ry;
+                }
+            }
+            var safeOrbitScale = Math.min((w - 52) / (2 * maxRx), (h - 46) / (2 * maxRy));
+            modelScale = Math.min(restScale, safeOrbitScale);
+            return centered;
+        }
+
+        function render() {
+            if (!goalRealCtx || !goalCanvasRef || !boxes) return;
+            var ctx = goalRealCtx;
+            var w = goalCanvasRef.width;
+            var h = goalCanvasRef.height;
+            ctx.clearRect(0, 0, w, h);
+
+            var cy = Math.cos(yaw), sy = Math.sin(yaw);
+            var cp = Math.cos(pitch), sp = Math.sin(pitch);
+            var scale = modelScale;
+            var targetCx = w * 0.5;
+            var targetCy = h * 0.5 - 5;
+
+            // Subtle ambient studio shadow aligned with the 3D wall's base footprint
+            if (pitch < Math.PI * 0.51) {
+                var baseProj = rotate3D(0, 0, shadowBaseZ - 0.12, cy, sy, cp, sp);
+                var axisX = rotate3D(modelHx, 0, 0, cy, sy, cp, sp);
+                var axisY = rotate3D(0, modelHy, 0, cy, sy, cp, sp);
+                var majorLen = Math.max(12, Math.sqrt(axisX.x * axisX.x + axisX.y * axisX.y) * scale * 1.02);
+                var minorLen = Math.max(6, Math.sqrt(axisY.x * axisY.x + axisY.y * axisY.y) * scale * 1.12);
+                var rotAngle = Math.atan2(axisX.y, -axisX.x);
+                ctx.save();
+                ctx.fillStyle = "rgba(71, 49, 40, 0.065)";
+                ctx.beginPath();
+                ctx.ellipse(targetCx - baseProj.x * scale, targetCy + baseProj.y * scale + 5, majorLen, minorLen, rotAngle, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+
+            // Precompute front-facing cube faces & lighting for the current camera angle
+            var visibleFaces = [];
+            for (var fi = 0; fi < BOX_FACES.length; fi++) {
+                var f = BOX_FACES[fi];
+                var nr = rotate3D(f.n[0], f.n[1], f.n[2], cy, sy, cp, sp);
+                if (nr.z > 0.0001) {
+                    var dot = nr.x * LIGHT_CAM.x + nr.y * LIGHT_CAM.y + nr.z * LIGHT_CAM.z;
+                    visibleFaces.push({ v: f.v, lightAmount: 0.2 * dot });
+                }
+            }
+
+            // Depth-sort boxes back-to-front by rotated camera Z (exact for disjoint lattice cubes)
+            var ordered = new Array(boxes.length);
+            for (var i = 0; i < boxes.length; i++) {
+                var b = boxes[i];
+                var cRot = rotate3D(b.cx, b.cy, b.cz, cy, sy, cp, sp);
+                ordered[i] = { b: b, depth: cRot.z };
+            }
+            ordered.sort(function (a, b) { return a.depth - b.depth; });
+
+            ctx.save();
+            ctx.lineJoin = "round";
+            ctx.lineWidth = 0.75;
+
+            for (var bi = 0; bi < ordered.length; bi++) {
+                var box = ordered[bi].b;
+                for (var vf = 0; vf < visibleFaces.length; vf++) {
+                    var face = visibleFaces[vf];
+                    var verts = face.v;
+                    ctx.beginPath();
+                    for (var vi = 0; vi < verts.length; vi++) {
+                        var vx = box.x0 + verts[vi][0] * box.dx;
+                        var vy = box.y0 + verts[vi][1] * box.dy;
+                        var vz = box.z0 + verts[vi][2] * box.dz;
+                        var p = rotate3D(vx, vy, vz, cy, sy, cp, sp);
+                        var sx = targetCx - p.x * scale;
+                        var sy2 = targetCy + p.y * scale;
+                        if (vi === 0) ctx.moveTo(sx, sy2);
+                        else ctx.lineTo(sx, sy2);
+                    }
+                    ctx.closePath();
+                    var col = shadeHSL(box.hsl, face.lightAmount);
+                    ctx.fillStyle = col;
+                    ctx.fill();
+                    ctx.strokeStyle = col;
+                    ctx.stroke();
+                }
+            }
+            ctx.restore();
+            syncHintUI();
+        }
+
+        function startInertia() {
+            cancelAnim();
+            function tick() {
+                if (dragging) return;
+                yaw += velYaw;
+                pitch = Math.max(MIN_PITCH, Math.min(MAX_PITCH, pitch + velPitch));
+                velYaw *= 0.88;
+                velPitch *= 0.88;
+                render();
+                if (Math.abs(velYaw) > 0.0005 || Math.abs(velPitch) > 0.0005) {
+                    animRaf = requestAnimationFrame(tick);
+                } else {
+                    animRaf = 0;
+                    velYaw = 0;
+                    velPitch = 0;
+                }
+            }
+            animRaf = requestAnimationFrame(tick);
+        }
+
+        function animateReset(playSound) {
+            cancelAnim();
+            if (!isRotatedFromDefault()) return;
+            if (playSound) sfx.tick();
+            var startYaw = yaw;
+            var startPitch = pitch;
+            var targetYaw = startYaw + wrapAngleDelta(DEFAULT_YAW - startYaw);
+            var t0 = performance.now();
+            var dur = 280;
+            resetAnim = true;
+
+            function step(now) {
+                if (!resetAnim) return;
+                var t = Math.min(1, (now - t0) / dur);
+                var ease = 1 - Math.pow(1 - t, 3);
+                yaw = startYaw + (targetYaw - startYaw) * ease;
+                pitch = startPitch + (DEFAULT_PITCH - startPitch) * ease;
+                render();
+                if (t < 1) {
+                    animRaf = requestAnimationFrame(step);
+                } else {
+                    yaw = DEFAULT_YAW;
+                    pitch = DEFAULT_PITCH;
+                    resetAnim = null;
+                    animRaf = 0;
+                    render();
+                }
+            }
+            animRaf = requestAnimationFrame(step);
+        }
+
+        function setLevel(levelId) {
+            if (!levelId) return;
+            if (levelId === currentLevelId && boxes) {
+                render();
+                return;
+            }
+            var model = readTargetModel(levelId);
+            if (!model) return;
+            cancelAnim();
+            currentLevelId = levelId;
+            boxes = model;
+            yaw = DEFAULT_YAW;
+            pitch = DEFAULT_PITCH;
+            velYaw = 0;
+            velPitch = 0;
+            render();
+        }
+
+        function bindInteractions() {
+            goalBoxEl = document.getElementById("goal");
+            hintEl = document.getElementById("goal-orbit-hint");
+            resetViewBtnEl = document.getElementById("goal-reset-view");
+            if (!goalCanvasRef || !goalBoxEl) return;
+
+            var lastX = 0;
+            var lastY = 0;
+            var movedDist = 0;
+            var playedGrab = false;
+
+            goalCanvasRef.addEventListener("pointerdown", function (e) {
+                if (e.button !== 0 && e.pointerType === "mouse") return;
+                if (!boxes) return;
+                e.preventDefault();
+                cancelAnim();
+                dragging = true;
+                lastX = e.clientX;
+                lastY = e.clientY;
+                movedDist = 0;
+                playedGrab = false;
+                velYaw = 0;
+                velPitch = 0;
+                goalBoxEl.classList.add("is-dragging");
+                try { goalCanvasRef.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+            });
+
+            goalCanvasRef.addEventListener("pointermove", function (e) {
+                if (!dragging) return;
+                var invScale = 1 / Math.max(0.25, currentStageScale);
+                var dx = (e.clientX - lastX) * invScale;
+                var dy = (e.clientY - lastY) * invScale;
+                lastX = e.clientX;
+                lastY = e.clientY;
+                movedDist += Math.abs(dx) + Math.abs(dy);
+                if (!playedGrab && movedDist > 4) {
+                    playedGrab = true;
+                    sfx.grab();
+                }
+                var dYaw = dx * 0.0125;
+                var dPitch = -dy * 0.0105;
+                yaw += dYaw;
+                pitch = Math.max(MIN_PITCH, Math.min(MAX_PITCH, pitch + dPitch));
+                velYaw = velYaw * 0.45 + dYaw * 0.55;
+                velPitch = velPitch * 0.45 + dPitch * 0.55;
+                render();
+            });
+
+            function endDrag(e) {
+                if (!dragging) return;
+                dragging = false;
+                goalBoxEl.classList.remove("is-dragging");
+                try {
+                    if (goalCanvasRef.hasPointerCapture(e.pointerId)) {
+                        goalCanvasRef.releasePointerCapture(e.pointerId);
+                    }
+                } catch (err) { /* ignore */ }
+                if (Math.abs(velYaw) > 0.0025 || Math.abs(velPitch) > 0.0025) {
+                    startInertia();
+                }
+            }
+
+            goalCanvasRef.addEventListener("pointerup", endDrag);
+            goalCanvasRef.addEventListener("pointercancel", endDrag);
+            goalCanvasRef.addEventListener("dblclick", function (e) {
+                e.preventDefault();
+                animateReset(true);
+            });
+
+            if (resetViewBtnEl) {
+                resetViewBtnEl.addEventListener("pointerdown", function (e) { e.stopPropagation(); });
+                resetViewBtnEl.addEventListener("click", function (e) {
+                    e.stopPropagation();
+                    animateReset(true);
+                });
+            }
+        }
+
+        return {
+            hasModel: function () { return !!boxes; },
+            setLevel: setLevel,
+            render: render,
+            reset: animateReset,
+            bindInteractions: bindInteractions,
+            getAngles: function () { return { yaw: yaw, pitch: pitch }; }
+        };
+    })();
 
     function installCanvasCentering() {
         stageCanvasRef = document.getElementById("canvas");
@@ -449,6 +912,7 @@
         var vh = root.clientHeight || window.innerHeight;
         var s = Math.min((vw - 2 * MARGIN) / w, (vh - 2 * MARGIN) / h);
         if (!(s > 0)) s = 1;
+        currentStageScale = s;
         container.style.setProperty("--owa-scale", s.toFixed(4));
     }
 
@@ -548,6 +1012,7 @@
 
         function fit() { fitStage(container); }
         fit();
+        goal3D.bindInteractions();
         window.addEventListener("resize", fit);
         if (window.ResizeObserver) new ResizeObserver(fit).observe(container);
         if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
@@ -866,6 +1331,7 @@
 
             // Re-replay stage canvas with solved-aware bottom margin before paint
             drawStageWithLayout(isSolved);
+            goal3D.setLevel(curLevel);
             drawGoal();
 
             // Score crediting: only credit when this session saw the level unsolved first

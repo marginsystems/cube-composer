@@ -969,6 +969,7 @@ li.sortable-ghost {
 }
 
 #goal {
+    position: relative;
     height: 176px;
     width: 100%;
     background-color: @bgCanvas;
@@ -980,12 +981,76 @@ li.sortable-ghost {
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
+    cursor: grab;
+    touch-action: none;
+
+    &.is-dragging {
+        cursor: grabbing;
+    }
+
+    &:hover #goal-orbit-hint {
+        color: @espresso;
+        opacity: 0.92;
+    }
 }
 
 #goal-canvas {
     display: block;
     width: 298px;
     height: 176px;
+}
+
+#goal-orbit-hint {
+    position: absolute;
+    right: 8px;
+    bottom: 6px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: rgba(250, 247, 241, 0.86);
+    border: 1px solid rgba(221, 212, 198, 0.8);
+    font-size: 11px;
+    font-weight: 700;
+    color: @inkSoft;
+    opacity: 0.78;
+    pointer-events: none;
+    transition: opacity 0.15s ease, color 0.15s ease;
+
+    &[hidden] {
+        display: none;
+    }
+}
+
+#goal-reset-view {
+    position: absolute;
+    right: 8px;
+    bottom: 6px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(255, 253, 249, 0.94);
+    border: 1px solid #CFC3B2;
+    border-bottom: 1.5px solid #BDB09E;
+    font-size: 11px;
+    font-weight: 700;
+    color: @espresso;
+    cursor: pointer;
+    box-shadow: 0 1px 4px rgba(47, 33, 27, 0.08);
+    transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+
+    &:hover {
+        background: #FFF;
+        border-color: @cyan;
+        color: @cyanDark;
+    }
+
+    &[hidden] {
+        display: none;
+    }
 }
 
 #guide-section {
