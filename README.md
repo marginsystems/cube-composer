@@ -43,6 +43,11 @@ What changed:
   earned totals to `window.OWA.score` (unit `pts`). A level only counts when it
   is seen unsolved and then solved, so saved solutions are never reported again
   on load.
+- **Phone layout.** Narrow screens, and touch screens that are low, get a page
+  at its real size instead of the scaled studio stage: the pipeline and the
+  goal stay on top, the guide and the two lists scroll below. A tap adds or
+  removes a function, holding one for a moment lets a thumb drag it. One media
+  query switches it (`@phone` in `css/main.less`, `PHONE` in `owa/owa.js`).
 - **Build.** `scripts/build-owa.sh` writes a static `dist/` (with
   `index.html` at its root). It compiles `css/main.less` with lessc and uses
   [`prebuilt/main.js`](prebuilt/README.md), the author's own build of this

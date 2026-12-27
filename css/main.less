@@ -1210,3 +1210,490 @@ a {
     -webkit-animation-name: flash;
     animation-name: flash;
 }
+
+// ---------- Phone Layout ----------
+// Narrow screens, and touch screens that are low (a phone on its side). owa.js asks the same
+// query (PHONE), so the scaled studio stage above stays exactly as it is on a computer.
+
+@phone: ~"(max-width: 600px), (pointer: coarse) and (max-height: 500px)";
+@phoneBar: 98px;     // the two rows of the top bar
+@phonePictures: ~"clamp(118px, 23vh, 190px)";
+
+@media @phone {
+    html {
+        -webkit-text-size-adjust: 100%;
+        text-size-adjust: 100%;
+    }
+
+    html, body {
+        background: @bgOuter;
+        -webkit-tap-highlight-color: transparent;
+    }
+
+    // One page that scrolls: the bar and the pictures stay, the guide and the lists move below them
+    #container {
+        inset: 0;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 136px;
+        grid-template-rows: auto auto auto auto auto 1fr;
+        grid-template-areas:
+            "bar bar"
+            "stage goalhead"
+            "stage goal"
+            "guide guide"
+            "lists lists"
+            "credits credits";
+        align-items: start;
+        width: 100%;
+        height: 100%;
+        padding: 0 8px;
+        transform: none;
+        overflow-x: hidden;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        -webkit-touch-callout: none;
+    }
+
+    #workspace, #main-col, #panel {
+        display: contents;
+    }
+
+    #topbar {
+        grid-area: bar;
+        position: sticky;
+        top: 0;
+        z-index: 7;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-rows: 40px 40px;
+        height: @phoneBar;
+        margin: 0 -8px;
+        padding: 4px 8px 0 104px; // the arcade's own button sits in the top left corner
+        gap: 6px 8px;
+        background: @bgOuter;
+    }
+
+    #logo {
+        min-width: 0;
+        height: 40px;
+
+        img {
+            width: 100%;
+            max-width: 132px;
+            height: auto;
+        }
+    }
+
+    #hud {
+        height: 40px;
+        gap: 6px;
+    }
+
+    #hud-progress, #stage-hint, #goal-badge, #shortcuts-bar {
+        display: none;
+    }
+
+    .hud-pill {
+        height: 40px;
+        padding: 0 9px;
+    }
+
+    .hud-label, .level-menu-title, .chapter-title, .chapter-progress, .eyebrow {
+        font-size: 13px;
+    }
+
+    // Three headings are too long for half a phone
+    .eyebrow[data-phone] {
+        font-size: 0;
+
+        &::before {
+            content: attr(data-phone);
+            font-size: 13px;
+        }
+    }
+
+    .icon-btn {
+        width: 44px;
+        height: 40px;
+    }
+
+    #level-nav {
+        grid-area: ~"2 / 1 / 3 / 3";
+        margin-left: -96px;
+    }
+
+    #level-picker {
+        flex: 1 1 0;
+        min-width: 0;
+    }
+
+    #level-trigger {
+        width: 100%;
+        min-width: 0;
+        height: 40px;
+    }
+
+    .level-status, .level-opt-check {
+        width: 18px;
+        height: 18px;
+        font-size: 13px;
+    }
+
+    .diff-badge, .level-opt-diff, .status-chip, .count-chip {
+        font-size: 13px;
+        letter-spacing: 0.02em;
+        white-space: nowrap;
+    }
+
+    // The list of levels, one column, over everything below the bar
+    #level-menu {
+        position: fixed;
+        top: @phoneBar;
+        right: 8px;
+        bottom: 8px;
+        left: 8px;
+        width: auto;
+        transform: none;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        animation: phoneDrop 0.18s ease-out;
+    }
+
+    .level-menu-summary {
+        font-size: 13px;
+    }
+
+    .level-menu-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .level-menu-col {
+        gap: 10px;
+    }
+
+    .level-opt {
+        min-height: 42px;
+        gap: 8px;
+        padding: 4px 8px;
+        font-size: 15px;
+    }
+
+    .level-opt-id {
+        width: 24px;
+        font-size: 14px;
+    }
+
+    // Pictures. The ring in the color of the page hides what scrolls past between the cards
+    #stage-card, #panel > .card-head, #goal {
+        position: sticky;
+        z-index: 5;
+    }
+
+    #stage-card {
+        grid-area: stage;
+        top: @phoneBar;
+        height: @phonePictures;
+        margin-right: 6px;
+        z-index: 6; // holds the solved bar, which lies over the goal
+        border-color: @border;
+        box-shadow: 0 0 0 6px @bgOuter;
+
+        &.is-solved {
+            border-color: rgba(29, 138, 114, 0.55);
+        }
+    }
+
+    .card-head {
+        height: 28px;
+        padding: 0 9px;
+    }
+
+    #stage-viewport {
+        min-height: 0;
+    }
+
+    #canvas {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+    }
+
+    #panel > .card-head {
+        grid-area: goalhead;
+        top: @phoneBar;
+        border: 1px solid @border;
+        border-bottom-color: @borderSoft;
+        border-radius: 10px 10px 0 0;
+        box-shadow: 0 0 0 6px @bgOuter;
+    }
+
+    #goal {
+        grid-area: goal;
+        top: (@phoneBar + 28px);
+        height: ~"calc(@{phonePictures} - 28px)";
+        border: 1px solid @border;
+        border-top: none;
+        border-radius: 0 0 10px 10px;
+        clip-path: inset(0 -6px -6px -6px);
+        box-shadow: 0 0 0 6px @bgOuter;
+    }
+
+    #goal-canvas {
+        width: 100%;
+        height: 100%;
+    }
+
+    #goal-orbit-hint {
+        right: 4px;
+        bottom: 4px;
+        font-size: 13px;
+        border-color: transparent;
+    }
+
+    #goal-reset-view {
+        right: 0;
+        bottom: 0;
+        height: 40px;
+        padding: 0 10px;
+        border: none;
+        background: none;
+        box-shadow: none;
+        font-size: 13px;
+
+        &:hover {
+            background: none;
+        }
+    }
+
+    // Guide and lists
+    #guide-section {
+        grid-area: guide;
+        margin-top: 8px;
+        padding: 9px 11px 10px;
+        background: @bgCard;
+        border: 1px solid @border;
+        border-radius: 10px;
+        overflow: visible;
+    }
+
+    .guide-head, #guide-section:has(#help:empty) {
+        display: none;
+    }
+
+    #help {
+        font-size: 15px;
+        line-height: 1.42;
+        user-select: none;
+    }
+
+    #controls {
+        grid-area: lists;
+        gap: 6px;
+        height: auto;
+        margin-top: 8px;
+    }
+
+    .controlBox {
+        flex: 1 1 0;
+        min-width: 0;
+
+        .card-head {
+            height: 42px;
+            padding: 0 0 0 9px;
+        }
+
+        .eyebrow {
+            letter-spacing: 0.04em;
+        }
+    }
+
+    .controlBox .card-head > .subtle-note {
+        display: none;
+    }
+
+    .reset-btn {
+        height: 40px;
+        padding: 0 11px;
+        border: none;
+        background: none;
+        font-size: 13px;
+
+        &:hover {
+            background: none;
+            color: @espresso;
+        }
+    }
+
+    .button u {
+        text-decoration: none;
+    }
+
+    .sortable {
+        min-height: 188px;
+        padding: 6px 6px 8px;
+
+        li {
+            line-height: 20px;
+            min-height: 42px;
+            padding: 9px 22px 9px 8px;
+            font-size: 15px;
+            touch-action: manipulation;
+
+            // A thumb leaves no pointer resting on the row
+            &:hover {
+                border-color: #D7CDC0;
+                border-bottom-color: #C2B6A6;
+                box-shadow: none;
+                transform: none;
+            }
+
+            &:active {
+                border-color: @cyan;
+                border-bottom-color: @cyanDark;
+                background: #FFFDF9;
+            }
+        }
+    }
+
+    #available li::after, #program li::after {
+        right: 7px;
+        font-size: 16px;
+    }
+
+    #program li {
+        padding: 9px 20px 9px 30px;
+
+        &::before {
+            left: 6px;
+            font-size: 13px;
+        }
+    }
+
+    #program:empty::after {
+        content: "Tap or drag functions here to build your program";
+    }
+
+    #program:empty::after, #available:empty::after {
+        left: 10px;
+        right: 10px;
+    }
+
+    // Solved: a bar that rises where the thumb is
+    #message {
+        position: fixed;
+        right: 8px;
+        bottom: 8px;
+        left: 8px;
+        z-index: 7;
+        height: 58px;
+        padding: 0 7px 0 14px;
+        border-radius: 12px;
+        opacity: 0;
+        transform: translateY(24px);
+        transition: opacity 0.2s ease, transform 0.34s cubic-bezier(0.2, 1.25, 0.4, 1);
+
+        #solved {
+            font-size: 18px;
+        }
+
+        .buttons {
+            margin-left: auto;
+        }
+    }
+
+    #stage-card.is-solved #message {
+        opacity: 1;
+        transform: none;
+    }
+
+    .solved-pts {
+        font-size: 14px;
+    }
+
+    .primary-btn {
+        height: 44px;
+        padding: 0 18px;
+        border-radius: 8px;
+        font-size: 16px;
+    }
+
+    p.footer {
+        grid-area: credits;
+        margin: 12px 4px 0;
+        font-size: 13px;
+        padding-bottom: 76px; // the solved bar never covers the credits or the last function
+    }
+}
+
+@keyframes phoneDrop {
+    0%   { opacity: 0; transform: translateY(-8px); }
+    100% { opacity: 1; transform: translateY(0); }
+}
+
+// On its side, or in a small box: one row on top, the pictures beside the lists
+@media (max-height: 500px) and (pointer: coarse), (max-width: 600px) and (max-height: 420px) {
+    #container #stage-card, #container #panel > .card-head, #container #goal, #container #topbar {
+        position: static;
+    }
+
+    #container #stage-card, #container #goal {
+        position: relative;
+        top: 0;
+    }
+}
+
+@media (min-width: 601px) and (max-height: 500px) and (pointer: coarse) {
+    #container {
+        grid-template-columns: minmax(0, 1fr) 150px minmax(320px, 1.3fr);
+        grid-template-rows: auto auto auto auto 1fr;
+        grid-template-areas:
+            "bar bar bar"
+            "stage goalhead lists"
+            "stage goal lists"
+            "guide guide guide"
+            "credits credits credits";
+    }
+
+    #topbar {
+        grid-template-columns: minmax(0, 132px) minmax(0, 1fr) auto;
+        grid-template-rows: 40px;
+        height: 50px;
+    }
+
+    #level-nav {
+        grid-area: ~"1 / 2 / 2 / 3";
+        margin-left: 0;
+    }
+
+    #stage-card .eyebrow {
+        display: none;
+    }
+
+    // The name of the level needs the room more than the logo, which the page of the game shows too
+    @media (max-width: 760px) {
+        #topbar {
+            grid-template-columns: 0 minmax(0, 1fr) auto;
+        }
+
+        #logo {
+            visibility: hidden;
+        }
+    }
+
+    #level-menu {
+        top: 50px;
+    }
+
+    #stage-card {
+        height: ~"min(calc(100vh - 62px), 300px)";
+    }
+
+    #goal {
+        height: ~"calc(min(100vh - 62px, 300px) - 28px)";
+    }
+
+    #controls {
+        margin: 0 0 0 8px;
+    }
+}

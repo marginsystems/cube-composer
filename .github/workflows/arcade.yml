@@ -1,0 +1,27 @@
+name: Arcade build
+
+# Packs the Open Web Arcade edition. The artifact is the finished zip, with index.html at its root.
+on:
+  pull_request:
+  push:
+    branches: [openwebarcade]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build dist/
+        run: bash scripts/build-owa.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cube-composer-arcade
+          path: dist
+          if-no-files-found: error

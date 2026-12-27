@@ -226,6 +226,16 @@
     };
 
     // -------------------------------------------------------------------------
+    // Phone layout: the same query as @phone in css/main.less. A computer never matches it.
+    // -------------------------------------------------------------------------
+    var PHONE = "(max-width: 600px), (pointer: coarse) and (max-height: 500px)";
+    var phoneQuery = window.matchMedia ? window.matchMedia(PHONE) : { matches: false };
+
+    function onPhone() {
+        return phoneQuery.matches;
+    }
+
+    // -------------------------------------------------------------------------
     // Vector-Recording Canvas Centering & Goal Separation
     // -------------------------------------------------------------------------
     // Intercepts #canvas.getContext('2d') BEFORE main.js loads so we capture
@@ -305,6 +315,16 @@
 
     function drawStageWithLayout(isSolved) {
         if (!stageRealCtx || !stageCanvasRef) return;
+        if (onPhone()) {
+            // The solved bar lies at the bottom of the screen there, not over the picture
+            replayPolys(stageRealCtx, stageCanvasRef.width, stageCanvasRef.height, lastStagePolys, {
+                padX: 16,
+                padTop: 14,
+                padBottom: 14,
+                maxScale: 1.15
+            });
+            return;
+        }
         replayPolys(stageRealCtx, stageCanvasRef.width, stageCanvasRef.height, lastStagePolys, {
             padX: 60,
             padTop: isSolved ? 18 : 26,
@@ -524,7 +544,8 @@
             }
 
             var restExt = extentAt(DEFAULT_YAW, DEFAULT_PITCH);
-            var restScale = Math.min(58, (w - 88) / (2 * restExt.rx), (h - 58) / (2 * restExt.ry));
+            var pad = onPhone() ? 0.35 : 1;
+            var restScale = Math.min(58, (w - 88 * pad) / (2 * restExt.rx), (h - 58 * pad) / (2 * restExt.ry));
 
             var maxRx = restExt.rx;
             var maxRy = restExt.ry;
@@ -537,7 +558,7 @@
                     if (ex.ry > maxRy) maxRy = ex.ry;
                 }
             }
-            var safeOrbitScale = Math.min((w - 52) / (2 * maxRx), (h - 46) / (2 * maxRy));
+            var safeOrbitScale = Math.min((w - 52 * pad) / (2 * maxRx), (h - 46 * pad) / (2 * maxRy));
             modelScale = Math.min(restScale, safeOrbitScale);
             return centered;
         }
@@ -692,6 +713,13 @@
             render();
         }
 
+        // The canvas got another size: same angle, new scale
+        function refit() {
+            if (!boxes) return;
+            boxes = readTargetModel(currentLevelId) || boxes;
+            render();
+        }
+
         function bindInteractions() {
             goalBoxEl = document.getElementById("goal");
             hintEl = document.getElementById("goal-orbit-hint");
@@ -774,6 +802,7 @@
             hasModel: function () { return !!boxes; },
             setLevel: setLevel,
             render: render,
+            refit: refit,
             reset: animateReset,
             bindInteractions: bindInteractions,
             getAngles: function () { return { yaw: yaw, pitch: pitch }; }
@@ -903,7 +932,34 @@
     // Viewport Scaling (fitStage)
     // -------------------------------------------------------------------------
     var MARGIN = 12;
+
+    // On a phone the canvases take the size of their boxes, on a computer the one in index.html
+    function sizeCanvas(canvas, width, height) {
+        if (!canvas) return false;
+        if (onPhone()) {
+            width = canvas.clientWidth * 2;
+            height = canvas.clientHeight * 2;
+        }
+        if (!width || !height || (canvas.width === width && canvas.height === height)) return false;
+        canvas.width = width;
+        canvas.height = height;
+        return true;
+    }
+
+    function sizeCanvases() {
+        if (sizeCanvas(stageCanvasRef, 1292, 428)) {
+            var card = document.getElementById("stage-card");
+            drawStageWithLayout(!!card && card.classList.contains("is-solved"));
+        }
+        if (sizeCanvas(goalCanvasRef, 596, 352)) goal3D.refit();
+    }
+
     function fitStage(container) {
+        sizeCanvases();
+        if (onPhone()) {
+            currentStageScale = 1;
+            return;
+        }
         var w = container.offsetWidth;
         var h = container.offsetHeight;
         if (!w || !h) return;
@@ -1006,6 +1062,38 @@
         }
     }, true);
 
+    // A swipe over the lists scrolls the page, a function held for a moment can be dragged
+    function sortWithThumbs() {
+        if (!window.Sortable || !window.Sortable.get) return;
+        ["available", "program"].forEach(function (id) {
+            var list = window.Sortable.get(document.getElementById(id));
+            if (!list) return;
+            list.option("delay", onPhone() ? 170 : 0);
+            list.option("delayOnTouchOnly", true);
+            list.option("touchStartThreshold", 6);
+        });
+    }
+
+    // The guide speaks of clicking, a phone has thumbs
+    var clicks = [];
+
+    function guideForThumbs(helpEl) {
+        if (!helpEl) return;
+        if (!onPhone()) {
+            clicks.forEach(function (c) { if (c.node.data === c.tap) c.node.data = c.click; });
+            clicks = [];
+            return;
+        }
+        var walker = document.createTreeWalker(helpEl, NodeFilter.SHOW_TEXT, null, false);
+        clicks = clicks.filter(function (c) { return helpEl.contains(c.node); });
+        for (var node = walker.nextNode(); node; node = walker.nextNode()) {
+            var text = node.data.replace(/\bclicking on\b/g, "tapping").replace(/\bclicking\b/g, "tapping").replace(/\bclick on\b/g, "tap").replace(/\bclick\b/g, "tap").replace(/\bClick on\b/g, "Tap").replace(/\bClick\b/g, "Tap");
+            if (text === node.data) continue;
+            clicks.push({ node: node, click: node.data, tap: text });
+            node.data = text;
+        }
+    }
+
     onReady(function () {
         var container = document.getElementById("container");
         if (!container) return;
@@ -1015,6 +1103,12 @@
         goal3D.bindInteractions();
         window.addEventListener("resize", fit);
         if (window.ResizeObserver) new ResizeObserver(fit).observe(container);
+        if (phoneQuery.addEventListener) phoneQuery.addEventListener("change", function () {
+            fit();
+            sortWithThumbs();
+            guideForThumbs(document.getElementById("help"));
+        });
+        sortWithThumbs();
         if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
 
         var selectEl = document.getElementById("levels");
@@ -1269,6 +1363,11 @@
             menuOpen = true;
             if (menuEl) menuEl.hidden = false;
             if (triggerEl) triggerEl.setAttribute("aria-expanded", "true");
+            if (onPhone() && menuEl && menuButtons[menuFocusedIndex]) {
+                var current = menuButtons[menuFocusedIndex].getBoundingClientRect();
+                var frame = menuEl.getBoundingClientRect();
+                menuEl.scrollTop += current.top - frame.top - (frame.height - current.height) / 2;
+            }
             sfx.tick();
         }
 
@@ -1333,6 +1432,10 @@
             drawStageWithLayout(isSolved);
             goal3D.setLevel(curLevel);
             drawGoal();
+            guideForThumbs(document.getElementById("help"));
+            if (onPhone() && prevLevel !== null && curLevel !== prevLevel) {
+                document.getElementById("container").scrollTop = 0;
+            }
 
             // Score crediting: only credit when this session saw the level unsolved first
             var earnedNow = 0;
